@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin - Page chính thức</title>
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="box" id="login-box" hidden>
+  <h1>Đăng nhập admin</h1>
+  <form id="login">
+    <input id="email" type="email" aria-label="Email" placeholder="Email" autocomplete="username" required>
+    <input id="password" type="password" aria-label="Mật khẩu" placeholder="Mật khẩu" autocomplete="current-password" required>
+    <button>Đăng nhập</button>
+  </form>
+  <div id="login-msg" class="msg" role="status"></div>
+</div>
+
+<div class="box wide" id="admin-box" hidden>
+  <h1>Page chính thức của công ty <button class="link" id="logout" style="float:right;font-size:14px">Đăng xuất</button></h1>
+  <form id="add">
+    <input id="url" style="flex:2" aria-label="Link page" placeholder="Link page, vd: https://facebook.com/tenpage" required>
+    <input id="name" aria-label="Tên page" placeholder="Tên page (tuỳ chọn)">
+    <button>Thêm</button>
+  </form>
+  <div id="msg" class="msg" role="status"></div>
+  <table>
+    <thead><tr><th>Key</th><th>Tên</th><th>Link</th><th>Ngày thêm</th><th></th></tr></thead>
+    <tbody id="list"></tbody>
+  </table>
+  <p style="font-size:13px;color:#666">Trang kiểm tra cho người dùng: <a href="./">index.html</a></p>
+</div>
+
+<script type="module">
+import { supabase } from './config.js';
+import { pageKey } from './page-key.js';
+
+const $ = id => document.getElementById(id);
+const msg = $('msg');
+
+async function render() {
+  const { data: { session } } = await supabase.auth.getSession();
+  $('login-box').hidden = !!session;
+  $('admin-box').hidden = !session;
+  if (session) load();
+}
+
+function td(text) { const c = document.createElement('td'); c.textContent = text ?? ''; return c; }
+
+async function load() {
+  const { data, error } = await supabase.from('official_page').select('*').order('id', { ascending: false });
+  if (error) return (msg.textContent = error.message);
+  // RLS trả mảng rỗng (không báo lỗi) nếu user không nằm trong bảng admins
+  const { data: me } = await supabase.from('admins').select('user_id');
+  if (!me?.length) msg.textContent = 'Tài khoản này chưa được cấp quyền admin.';
+  $('list').replaceChildren(...data.map(p => {
+    const del = document.createElement('button');
+    del.className = 'del'; del.textContent = 'Xoá';
+    del.onclick = async () => {
+      if (!confirm('Xoá page ' + p.page_key + '?')) return;
+      const { error } = await supabase.from('official_page').delete().eq('id', p.id);
+      error ? (msg.textContent = error.message) : load();
+    };
+    const act = document.createElement('td'); act.append(del);
+    const tr = document.createElement('tr');
+    tr.append(td(p.page_key), td(p.name), td(p.url), td(new Date(p.created_at).toLocaleString('vi-VN')), act);
+    return tr;
+  }));
+}
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  const { error } = await supabase.auth.signInWithPassword({ email: $('email').value, password: $('password').value });
+  error ? ($('login-msg').textContent = 'Sai email hoặc mật khẩu.') : render();
+};
+
+$('logout').onclick = async () => { await supabase.auth.signOut(); render(); };
+
+$('add').onsubmit = async e => {
+  e.preventDefault();
+  msg.textContent = '';
+  const url = $('url').value.trim();
+  const key = pageKey(url);
+  if (!key) return (msg.textContent = 'Link không phải page Facebook hợp lệ.');
+  const { error } = await supabase.from('official_page').insert({ page_key: key, name: $('name').value || null, url });
+  if (error) return (msg.textContent = error.code === '23505' ? 'Page đã có trong danh sách.' : error.message);
+  e.target.reset(); load();
+};
+
+render();
+</script>
+</body>
+</html>

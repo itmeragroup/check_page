@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kiểm tra page chính thức</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="box">
+  <h1>Kiểm tra page chính thức của công ty</h1>
+  <form id="f">
+    <input id="url" aria-label="Link page" placeholder="Dán link page, vd: https://facebook.com/tenpage" required>
+    <button>Kiểm tra</button>
+  </form>
+  <div id="result" class="result" role="status"></div>
+</div>
+<script type="module">
+import { supabase } from './config.js';
+import { pageKey } from './page-key.js';
+
+const r = document.getElementById('result');
+const show = (cls, text) => { r.className = 'result ' + cls; r.textContent = text; };
+
+document.getElementById('f').onsubmit = async e => {
+  e.preventDefault();
+  const key = pageKey(document.getElementById('url').value);
+  if (!key) return show('fake', '✖ Page fake, vui lòng liên hệ admin.');
+  const { data, error } = await supabase.rpc('check_official_page', { p_key: key });
+  if (error) return show('fake', 'Không kiểm tra được, vui lòng thử lại.');
+  data ? show('ok', '✔ Page chính thức của công ty.')
+       : show('fake', '✖ Page fake, vui lòng liên hệ admin.');
+};
+</script>
+</body>
+</html>
